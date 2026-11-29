@@ -27,6 +27,8 @@
                 <p><span id="character-count">0</span> CHARACTERS</p>
               </div>
             </div>
+            <button class="list-toggle" id="group-list-toggle" type="button" aria-expanded="false" aria-controls="group-list-panel">GROUP</button>
+            <button class="heading-add-button" id="heading-add-button" type="button"><span aria-hidden="true">＋</span> 新しいキャラクター</button>
             <div class="collection-actions">
               <label class="background-picker" for="background-color" title="背景色を変更">
                 <span>背景</span>
@@ -36,6 +38,17 @@
               <button class="button button-dark" id="export-button" type="button" disabled>
                 <span aria-hidden="true">↗</span> 画像として保存
               </button>
+            </div>
+            <div class="group-list-panel" id="group-list-panel" hidden>
+              <div class="group-list-copy">
+                <span class="eyebrow">GROUPS</span>
+                <p id="group-filter-status">ALL CHARACTERS</p>
+              </div>
+              <div class="group-checkboxes" id="group-list-checkboxes"></div>
+              <form class="group-create-row" id="group-create-form">
+                <input id="new-group-name" maxlength="30" placeholder="新しいグループ名">
+                <button type="submit">＋ 作成</button>
+              </form>
             </div>
           </div>
           <div class="card-grid" id="card-grid"></div>
@@ -68,6 +81,21 @@
 
             <label class="field-label" for="scenario-name">出身シナリオなど <span>任意</span></label>
             <input id="scenario-name" name="scenario" maxlength="60">
+
+            <div class="field-label group-field-label">グループ <span>複数選択できます</span></div>
+            <div class="editor-group-field">
+              <button class="editor-group-toggle" id="editor-group-toggle" type="button" aria-expanded="false" aria-controls="editor-group-popover">
+                <span id="editor-group-toggle-label">グループを選択</span>
+                <span aria-hidden="true">⌄</span>
+              </button>
+              <div class="editor-group-popover" id="editor-group-popover" hidden>
+                <div class="editor-group-list" id="editor-group-list"></div>
+                <div class="editor-group-create" id="editor-group-create-form">
+                  <input id="editor-new-group-name" maxlength="30" placeholder="新しいグループ名">
+                  <button type="button" id="editor-create-group-button">＋ 作成</button>
+                </div>
+              </div>
+            </div>
 
             <div class="field-label color-label">テーマカラー <span>スライダーで調整</span></div>
             <div class="color-picker">

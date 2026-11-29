@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = "my-theme-songs-v1";
   const BACKGROUND_KEY = "charatune-background";
+  const GROUPS_KEY = "charatune-groups";
   const cropAspect = 84 / 88;
   const colors = [
     { name: "ローズ", value: "#d97f88" },
@@ -17,6 +18,8 @@
   const form = $("#character-form");
   const resultBox = $("#search-results");
   let characters = loadCharacters();
+  let groups = loadGroups();
+  let activeGroupId = null;
   let selectedColor = colors[0].value;
   let selectedSong = null;
   let editingId = null;
@@ -31,11 +34,17 @@
   let toastTimer = null;
   let draggedCharacterId = null;
   let cardPointerDrag = null;
+  let editingGroupIds = new Set();
 
   function loadCharacters() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === "string") : [];
+      return Array.isArray(saved)
+        ? saved.filter((item) => item && typeof item.id === "string").map((item) => ({
+            ...item,
+            groupIds: Array.isArray(item.groupIds) ? item.groupIds.filter((id) => typeof id === "string") : []
+          }))
+        : [];
     } catch (error) {
       console.error("Could not load saved character cards:", error);
       return [];
@@ -49,6 +58,146 @@
       console.error("Could not save character cards:", error);
       showToast("保存できませんでした。画像を小さくして再度お試しください。");
     }
+  }
+
+  function loadGroups() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((group) => group && typeof group.id === "string" && typeof group.name === "string")
+        : [];
+    } catch (error) {
+      console.error("Could not load character groups:", error);
+      return [];
+    }
+  }
+
+  function saveGroups() {
+    try {
+      localStorage.setItem(GROUPS_KEY, JSON.stringify(groups));
+    } catch (error) {
+      console.error("Could not save character groups:", error);
+      showToast("グループを保存できませんでした。");
+    }
+  }
+
+  function getVisibleCharacters() {
+    if (!activeGroupId) return characters;
+    return characters.filter((character) => (character.groupIds || []).includes(activeGroupId));
+  }
+
+  function renderGroupControls() {
+    const list = $("#group-list-checkboxes");
+    list.replaceChildren();
+
+    const allLabel = document.createElement("label");
+    allLabel.className = "group-check";
+    allLabel.classList.toggle("checked", activeGroupId === null);
+    allLabel.innerHTML = `<input type="radio" name="active-group" value=""${activeGroupId === null ? " checked" : ""}><span>All</span>`;
+    allLabel.querySelector("input").addEventListener("change", () => {
+      activeGroupId = null;
+      render();
+      renderGroupControls();
+    });
+    list.append(allLabel);
+
+    if (!groups.length) {
+      const empty = document.createElement("span");
+      empty.className = "group-empty";
+      empty.textContent = "グループはまだありません";
+      list.append(empty);
+    } else {
+      groups.forEach((group) => {
+        const label = document.createElement("label");
+        label.className = "group-check";
+        label.classList.toggle("checked", activeGroupId === group.id);
+        label.innerHTML = `<input type="radio" name="active-group" value="${escapeHtml(group.id)}"${activeGroupId === group.id ? " checked" : ""}><span>${escapeHtml(group.name)}</span><button class="group-delete" type="button" aria-label="${escapeHtml(group.name)}を削除">×</button>`;
+        const radio = label.querySelector("input");
+        radio.addEventListener("change", () => {
+          activeGroupId = group.id;
+          render();
+          renderGroupControls();
+        });
+        label.querySelector(".group-delete").addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!window.confirm(`「${group.name}」グループを削除しますか？`)) return;
+          groups = groups.filter((item) => item.id !== group.id);
+          if (activeGroupId === group.id) activeGroupId = null;
+          characters = characters.map((character) => ({
+            ...character,
+            groupIds: (character.groupIds || []).filter((id) => id !== group.id)
+          }));
+          saveGroups();
+          saveCharacters();
+          render();
+          renderGroupControls();
+          if (dialog.open) renderEditorGroups();
+        });
+        list.append(label);
+      });
+    }
+    renderEditorGroups();
+  }
+
+  function renderEditorGroups() {
+    const list = $("#editor-group-list");
+    if (!list) return;
+    list.replaceChildren();
+    const selectedNames = [...editingGroupIds]
+      .map((id) => groups.find((group) => group.id === id)?.name)
+      .filter(Boolean);
+    $("#editor-group-toggle-label").textContent = selectedNames.length
+      ? selectedNames.join(" / ")
+      : "グループを選択";
+    if (!groups.length) {
+      const empty = document.createElement("span");
+      empty.className = "group-empty";
+      empty.textContent = "グループを作成すると選択できます";
+      list.append(empty);
+      return;
+    }
+    groups.forEach((group) => {
+      const label = document.createElement("label");
+      label.className = "editor-group-check";
+      label.classList.toggle("checked", editingGroupIds.has(group.id));
+      label.innerHTML = `<input type="checkbox" value="${escapeHtml(group.id)}"${editingGroupIds.has(group.id) ? " checked" : ""}><span>${escapeHtml(group.name)}</span>`;
+      const checkbox = label.querySelector("input");
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) editingGroupIds.add(group.id);
+        else editingGroupIds.delete(group.id);
+        label.classList.toggle("checked", checkbox.checked);
+        const selectedNames = [...editingGroupIds]
+          .map((id) => groups.find((item) => item.id === id)?.name)
+          .filter(Boolean);
+        $("#editor-group-toggle-label").textContent = selectedNames.length
+          ? selectedNames.join(" / ")
+          : "グループを選択";
+      });
+      list.append(label);
+    });
+  }
+
+  function createGroup(name) {
+    const trimmed = String(name || "").trim();
+    if (!trimmed) {
+      showToast("グループ名を入力してください。");
+      return null;
+    }
+    const duplicate = groups.find((group) => group.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+    if (duplicate) {
+      showToast("同じ名前のグループがあります。");
+      return duplicate;
+    }
+    const group = {
+      id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: trimmed
+    };
+    groups.push(group);
+    saveGroups();
+    renderGroupControls();
+    showToast("グループを作成しました。");
+    return group;
   }
 
   function escapeHtml(value) {
@@ -66,12 +215,32 @@
   }
 
   function render() {
-    $("#character-count").textContent = String(characters.length).padStart(2, "0");
-    $("#export-button").disabled = characters.length === 0;
-    $("#clear-button").hidden = characters.length === 0;
-    $("#empty-state").hidden = characters.length > 0;
+    const visibleCharacters = getVisibleCharacters();
+    $("#character-count").textContent = String(visibleCharacters.length).padStart(2, "0");
+    $("#export-button").disabled = visibleCharacters.length === 0;
+    $("#clear-button").hidden = visibleCharacters.length === 0;
+    $("#empty-state").hidden = visibleCharacters.length > 0;
+    if (visibleCharacters.length === 0) {
+      const emptyState = $("#empty-state");
+      const title = emptyState.querySelector("h3");
+      const description = emptyState.querySelector("p");
+      const addButton = $("#first-add-button");
+      if (activeGroupId) {
+        const activeGroup = groups.find((group) => group.id === activeGroupId);
+        title.textContent = `「${activeGroup ? activeGroup.name : "選択中のグループ"}」に所属するキャラクターはいません。`;
+        description.textContent = "別のグループを選択してください。";
+        addButton.hidden = true;
+      } else {
+        title.textContent = "キャラごとのイメソンを記録・共有できるツール。";
+        description.textContent = "下のボタンから最初の記録を作成してみましょう。";
+        addButton.hidden = false;
+      }
+    }
+    $("#group-filter-status").textContent = activeGroupId
+      ? groups.find((group) => group.id === activeGroupId)?.name || "ALL CHARACTERS"
+      : "ALL CHARACTERS";
     grid.replaceChildren();
-    characters.forEach((character) => {
+    visibleCharacters.forEach((character) => {
       const card = document.createElement("article");
       card.className = "song-card";
       card.dataset.characterId = character.id;
@@ -111,14 +280,6 @@
         characterWindow.querySelector("img").style.cssText = getCropImageStyles(character.crop, bounds.width, bounds.height);
       }
     });
-    if (characters.length) {
-      const addCard = document.createElement("button");
-      addCard.className = "add-card";
-      addCard.type = "button";
-      addCard.innerHTML = '<span class="add-card-icon" aria-hidden="true">＋</span><span class="add-card-label">新しいキャラクター</span>';
-      addCard.addEventListener("click", () => openEditor());
-      grid.append(addCard);
-    }
   }
 
   function hexToHsl(hex) {
@@ -314,6 +475,10 @@
 
   function openEditor(character) {
     editingId = character ? character.id : null;
+    editingGroupIds = new Set(character && Array.isArray(character.groupIds) ? character.groupIds : []);
+    const editorPopover = $("#editor-group-popover");
+    if (editorPopover) editorPopover.hidden = true;
+    $("#editor-group-toggle").setAttribute("aria-expanded", "false");
     form.reset();
     selectedColor = character && character.color ? character.color : colors[0].value;
     characterImage = character ? character.image || null : null;
@@ -331,6 +496,7 @@
     $("#scenario-name").value = character ? character.scenario || "" : "";
     updateManualPreview();
     updateColorPicker(selectedColor);
+    renderEditorGroups();
     dialog.showModal();
     updateImagePreview();
     setTimeout(() => $("#character-name").focus(), 0);
@@ -690,14 +856,15 @@
   }
 
   async function exportCollection() {
-    if (!characters.length) return;
-    const columns = Math.min(6, characters.length);
+    const exportCharacters = getVisibleCharacters();
+    if (!exportCharacters.length) return;
+    const columns = Math.min(6, exportCharacters.length);
     const cardWidth = 270, artHeight = 270, gapX = 22, gapY = 25, padding = 48, titleHeight = 92;
-    const rows = Math.ceil(characters.length / columns);
+    const rows = Math.ceil(exportCharacters.length / columns);
     await document.fonts.ready;
     const measureCanvas = document.createElement("canvas");
     const measureContext = measureCanvas.getContext("2d");
-    const textLayouts = characters.map((character) => {
+    const textLayouts = exportCharacters.map((character) => {
       const nameLines = wrapCanvasRuns(measureContext, [
         { text: character.name || "", font: "700 11px 'Noto Sans JP', sans-serif", color: "#283533" },
         { text: "/", font: "8px 'DM Sans', 'Noto Sans JP', sans-serif", color: "#a3ada5", marginLeft: 1, marginRight: 1 },
@@ -731,11 +898,11 @@
     context.fillText("CharaTune", canvas.width / 2, padding + 20);
     context.fillStyle = "#67817b";
     context.font = "500 10px 'DM Sans', sans-serif";
-    context.fillText("MY COLLECTION  ·  " + String(characters.length).padStart(2, "0") + " CHARACTERS", canvas.width / 2, padding + 44);
+    context.fillText("MY COLLECTION  ·  " + String(exportCharacters.length).padStart(2, "0") + " CHARACTERS", canvas.width / 2, padding + 44);
 
     try {
-      for (let index = 0; index < characters.length; index += 1) {
-        const character = characters[index];
+      for (let index = 0; index < exportCharacters.length; index += 1) {
+        const character = exportCharacters[index];
         const layout = textLayouts[index];
         const x = padding + (index % columns) * (cardWidth + gapX);
         const y = rowTops[Math.floor(index / columns)];
@@ -973,7 +1140,13 @@
       }
       const order = [...grid.querySelectorAll(".song-card")].map((card) => card.dataset.characterId).filter(Boolean);
       const byId = new Map(characters.map((character) => [character.id, character]));
-      characters = order.map((id) => byId.get(id)).filter(Boolean);
+      const visibleIds = new Set(order);
+      const reorderedVisible = order.map((id) => byId.get(id)).filter(Boolean);
+      let visibleIndex = 0;
+      characters = characters.map((character) => {
+        if (!visibleIds.has(character.id)) return character;
+        return reorderedVisible[visibleIndex++] || character;
+      });
       saveCharacters();
     }
     cardPointerDrag = null;
@@ -983,7 +1156,71 @@
   window.addEventListener("pointerup", finishCardPointerDrag);
   window.addEventListener("pointercancel", finishCardPointerDrag);
 
+  function positionGroupList() {
+    const heading = document.querySelector(".collection-heading");
+    const toggle = $("#group-list-toggle");
+    const panel = $("#group-list-panel");
+    if (!heading || !toggle || panel.hidden) return;
+    const headingRect = heading.getBoundingClientRect();
+    const toggleRect = toggle.getBoundingClientRect();
+    const panelWidth = Math.min(panel.offsetWidth || 680, headingRect.width);
+    let left = toggleRect.left - headingRect.left;
+    left = Math.max(0, Math.min(left, headingRect.width - panelWidth));
+    panel.style.left = `${left}px`;
+    panel.style.right = "auto";
+    panel.style.top = `${toggleRect.bottom - headingRect.top + 8}px`;
+  }
+
   $("#first-add-button").addEventListener("click", () => openEditor());
+  $("#heading-add-button").addEventListener("click", () => openEditor());
+  $("#group-list-toggle").addEventListener("click", () => {
+    const panel = $("#group-list-panel");
+    const expanded = panel.hidden;
+    panel.hidden = !expanded;
+    $("#group-list-toggle").setAttribute("aria-expanded", String(expanded));
+    if (expanded) requestAnimationFrame(positionGroupList);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const panel = $("#group-list-panel");
+    const toggle = $("#group-list-toggle");
+    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) {
+      panel.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    }
+    const editorPanel = $("#editor-group-popover");
+    const editorToggle = $("#editor-group-toggle");
+    if (!editorPanel.hidden && !editorPanel.contains(event.target) && !editorToggle.contains(event.target)) {
+      editorPanel.hidden = true;
+      editorToggle.setAttribute("aria-expanded", "false");
+    }
+  });
+  $("#group-create-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $("#new-group-name");
+    const group = createGroup(input.value);
+    if (group) input.value = "";
+  });
+  $("#editor-group-toggle").addEventListener("click", () => {
+    const panel = $("#editor-group-popover");
+    const expanded = panel.hidden;
+    panel.hidden = !expanded;
+    $("#editor-group-toggle").setAttribute("aria-expanded", String(expanded));
+  });
+  $("#editor-create-group-button").addEventListener("click", () => {
+    const input = $("#editor-new-group-name");
+    const group = createGroup(input.value);
+    if (group) {
+      editingGroupIds.add(group.id);
+      input.value = "";
+      renderEditorGroups();
+    }
+  });
+  $("#editor-new-group-name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      $("#editor-create-group-button").click();
+    }
+  });
   $("#export-button").addEventListener("click", exportCollection);
   $("#clear-button").addEventListener("click", () => {
     if (!window.confirm("すべてのパネルが削除されます。よろしいですか？")) return;
@@ -1123,6 +1360,7 @@
     updateCropPreview();
   });
   window.addEventListener("resize", () => {
+    positionGroupList();
     grid.querySelectorAll(".song-card").forEach((card) => {
       const character = characters.find((item) => item.id === card.dataset.characterId);
       const frame = card.querySelector(".card-character-window");
@@ -1155,6 +1393,7 @@
       color: selectedColor,
       image: characterImage,
       crop: crop ? { ...crop } : null,
+      groupIds: [...editingGroupIds].filter((groupId) => groups.some((group) => group.id === groupId)),
       song: currentSong || (!songRemoved && !switchManualWasUsed() && existing ? existing.song : null)
     };
     if (editingId) characters = characters.map((item) => item.id === editingId ? character : item);
@@ -1170,5 +1409,6 @@
   }
 
   applyBackground(loadBackground());
+  renderGroupControls();
   render();
 })();
