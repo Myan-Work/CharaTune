@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#d2f758" id="theme-meta">
+    <title>CharaTune</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <div class="page-shell">
+      <main>
+        <section class="intro">
+          <h1>CharaTune</h1>
+          <div class="eyebrow">キャラクターイメソン記録帳</div>
+        </section>
+
+        <section class="collection" aria-label="キャラクターイメソン一覧">
+          <div class="collection-heading">
+            <div class="collection-title">
+              <span class="collection-icon" aria-hidden="true">♫</span>
+              <div>
+                <h2>MY COLLECTION</h2>
+                <p><span id="character-count">0</span> CHARACTERS</p>
+              </div>
+            </div>
+            <div class="collection-actions">
+              <label class="background-picker" for="background-color" title="背景色を変更">
+                <span>背景</span>
+                <input id="background-color" type="color" value="#d2f758" aria-label="背景色を変更">
+              </label>
+              <button class="button button-quiet" id="clear-button" type="button" hidden>すべて削除</button>
+              <button class="button button-dark" id="export-button" type="button" disabled>
+                <span aria-hidden="true">↗</span> 画像として保存
+              </button>
+            </div>
+          </div>
+          <div class="card-grid" id="card-grid"></div>
+          <div class="empty-state" id="empty-state">
+            <div class="empty-art" aria-hidden="true"><span>♫</span><i>✳</i></div>
+            <h3>キャラごとのイメソンを記録・共有できるツール。</h3>
+            <p>下のボタンから最初の記録を作成してみましょう。</p>
+            <button class="button button-dark" id="first-add-button" type="button">＋ キャラクターを追加</button>
+          </div>
+        </section>
+
+        <footer class="footer"><span>MADE FOR YOUR STORIES</span><span class="footer-source">検索元: Apple iTunes Search API / Deezer</span><span>✳</span></footer>
+      </main>
+    </div>
+
+    <dialog class="editor-dialog" id="editor-dialog" aria-labelledby="editor-title">
+      <form class="editor" id="character-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">CHARACTER CARD</span>
+            <h2 id="editor-title">キャラクターを追加</h2>
+          </div>
+          <button class="icon-button" id="close-dialog" type="button" aria-label="閉じる">×</button>
+        </div>
+
+        <div class="editor-body">
+          <div class="form-column">
+            <label class="field-label" for="character-name">キャラクター名 <span>必須</span></label>
+            <input id="character-name" name="name" maxlength="40" required>
+
+            <label class="field-label" for="scenario-name">出身シナリオなど <span>任意</span></label>
+            <input id="scenario-name" name="scenario" maxlength="60">
+
+            <div class="field-label color-label">テーマカラー <span>スライダーで調整</span></div>
+            <div class="color-picker">
+              <input id="color-control" type="range" min="0" max="359" value="355" aria-label="枠色の色相">
+              <label class="color-picker-swatch" for="custom-color" aria-label="色を自由に選択">
+                <input id="custom-color" type="color" value="#d97f88" aria-label="カスタムカラー">
+              </label>
+              <input id="theme-color-code" class="theme-color-code" type="text" maxlength="7" value="#D97F88" pattern="#?[0-9A-Fa-f]{6}" inputmode="text" aria-label="テーマカラーコード">
+            </div>
+
+            <div class="field-label image-label">キャラクター画像 <span>任意</span></div>
+            <label class="upload-button" for="character-image"><span aria-hidden="true">＋</span> 画像を選ぶ <small>JPG / PNG</small></label>
+            <input class="visually-hidden" id="character-image" type="file" accept="image/*">
+            <div class="image-preview" id="character-image-preview" hidden>
+              <div class="image-preview-window"><img id="character-image-thumbnail" alt="キャラクター画像のプレビュー"></div>
+              <div class="image-preview-actions">
+                <button class="text-button" id="adjust-crop" type="button">トリミングを調整</button>
+                <button class="text-button" id="remove-image" type="button">画像を外す</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="song-column">
+            <div class="field-label">イメージソング <span>あとから変更できます</span></div>
+            <div class="song-tabs" role="tablist" aria-label="曲の追加方法">
+              <button class="song-tab active" id="search-tab" type="button" role="tab" aria-selected="true">曲を検索</button>
+              <button class="song-tab" id="manual-tab" type="button" role="tab" aria-selected="false">自分で入力</button>
+            </div>
+
+            <div id="search-panel" role="tabpanel">
+              <label class="search-box" for="song-query"><span aria-hidden="true">⌕</span><input id="song-query" type="search" placeholder="曲名・アーティスト名で検索"><button id="search-button" type="button" aria-label="検索する">検索</button></label>
+              <div class="search-results" id="search-results" aria-live="polite"></div>
+            </div>
+
+            <div id="manual-panel" role="tabpanel" hidden>
+              <label class="field-label subfield-label" for="manual-title">曲名</label>
+              <input id="manual-title" maxlength="100" placeholder="曲名を入力">
+              <label class="field-label subfield-label" for="manual-artist">アーティスト</label>
+              <input id="manual-artist" maxlength="100" placeholder="アーティスト名を入力">
+              <label class="field-label subfield-label" for="manual-artwork">ジャケット画像 <span>任意</span></label>
+              <label class="upload-button compact-upload" for="manual-artwork"><span aria-hidden="true">＋</span> 画像を選ぶ</label>
+              <input class="visually-hidden" id="manual-artwork" type="file" accept="image/*">
+              <div class="manual-preview" id="manual-preview" hidden></div>
+            </div>
+            <div class="selected-song" id="selected-song" hidden></div>
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button class="button button-quiet" id="cancel-button" type="button">キャンセル</button>
+          <button class="button button-dark" id="save-button" type="submit">カードを追加 <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="crop-dialog" id="crop-dialog" aria-labelledby="crop-dialog-title">
+      <div class="crop-editor">
+        <div class="crop-dialog-heading">
+          <div>
+            <span class="eyebrow">IMAGE CROP</span>
+            <h2 id="crop-dialog-title">切り抜く位置を調整</h2>
+          </div>
+          <button class="icon-button" id="close-crop-dialog" type="button" aria-label="閉じる">×</button>
+        </div>
+        <p class="crop-instruction">画像全体が表示されています。枠の内側で位置を移動し、四隅のハンドルをドラッグして大きさを調整してください。</p>
+        <div class="crop-frame" id="crop-frame">
+          <img id="crop-image" alt="画像全体のプレビュー">
+          <div class="crop-selection" id="crop-selection" tabindex="0" role="slider" aria-label="切り抜き範囲を移動" aria-valuemin="0" aria-valuemax="100">
+            <span class="crop-selection-label">CARD IMAGE</span>
+            <i class="crop-handle top-left"></i><i class="crop-handle top-right"></i>
+            <i class="crop-handle bottom-left"></i><i class="crop-handle bottom-right"></i>
+          </div>
+        </div>
+        <div class="crop-controls"><span>枠の移動は矢印キーでも操作できます</span><span id="crop-coordinates"></span></div>
+        <div class="crop-dialog-footer">
+          <button class="text-button" id="remove-image-from-crop" type="button">画像を外す</button>
+          <button class="button button-quiet" id="cancel-crop" type="button">キャンセル</button>
+          <button class="button button-dark" id="apply-crop" type="button">この範囲で確定</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
